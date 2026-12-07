@@ -8,15 +8,16 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon.png">
 <title>こもれび島</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=20261207-settings">
 <script src="./appearance.js" defer></script>
-<script src="./play-details.js" defer></script>
-<script src="./game.js" defer></script>
+<script src="./play-details.js?v=20261207-settings" defer></script>
+<script src="./missions.js?v=20261207-settings" defer></script>
+<script src="./game.js?v=20261207-settings" defer></script>
 </head>
 <body>
 <header class="hud">
 <div class="status"><span id="save" class="save">● オートセーブ</span><span class="wallet"><i aria-hidden="true">✦</i> <strong id="money"></strong><small> コイン</small></span>
-<button id="edit-appearance" class="appearance-trigger" type="button" aria-haspopup="dialog" aria-controls="appearance-editor">見た目</button>
+<button id="edit-appearance" class="appearance-trigger" type="button" aria-haspopup="dialog" aria-controls="appearance-editor">設定</button>
 <button id="fullscreen" class="fullscreen" type="button" aria-label="全画面にする" title="全画面にする" hidden>⛶</button></div>
 </header>
 <main id="app"></main>
@@ -28,11 +29,11 @@
 </nav>
 <dialog id="appearance-editor" aria-labelledby="appearance-title">
   <header class="appearance-header">
-    <h2 id="appearance-title">見た目を変える</h2>
-    <form method="dialog"><button class="appearance-close" aria-label="見た目メニューを閉じる">×</button></form>
+    <h2 id="appearance-title" tabindex="-1">設定</h2>
+    <form method="dialog"><button class="appearance-close" aria-label="設定を閉じる">×</button></form>
   </header>
   <div id="appearance-body"></div>
-  <form method="dialog" class="appearance-done"><button class="primary">完了</button></form>
+  <form method="dialog" class="appearance-done"><button id="settings-back" class="secondary" type="button" hidden>戻る</button><button class="primary">完了</button></form>
 </dialog>
 </body>
 </html>

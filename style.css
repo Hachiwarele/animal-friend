@@ -507,3 +507,44 @@ body[data-screen="book"] #app {
   border-radius: 50%; background: #e5efdf; color: #40684f; font-size: 26px;
 }
 @media (prefers-reduced-motion: reduce) { .map-marker { transition: none; } }
+
+#appearance-body:not([data-section="face"]) { display: block; }
+.appearance-done { display: flex; gap: 8px; }
+.appearance-done #settings-back { width: auto; flex: none; }
+.settings-menu { display: grid; gap: 7px; }
+.settings-link {
+  display: grid; grid-template-columns: minmax(60px, auto) 1fr auto; align-items: center; gap: 8px;
+  min-height: 48px; padding: 8px 12px; border: 1px solid var(--line);
+  border-radius: 13px; background: #f1f6eb; text-align: left;
+}
+.settings-link:hover { background: #e7efdd; }
+.settings-link strong { font-size: 15px; }
+.settings-link span { color: var(--soft); font-size: 12px; }
+.settings-link span:last-child { font-size: 20px; line-height: 1; }
+.settings-placeholder { text-align: center; padding: 24px 10px; font-weight: 800; }
+#appearance-body[data-section="closet"] .panel { padding: 0; background: transparent; border: 0; box-shadow: none; }
+.audio-settings { display: grid; gap: 12px; }
+.volume-control {
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 10px 12px;
+  background: #edf3e6; border-radius: 12px; font-weight: 800;
+}
+.volume-control output { color: var(--soft); font-variant-numeric: tabular-nums; }
+.volume-control input { grid-column: 1 / -1; width: 100%; min-height: 27px; margin: 0; accent-color: #306348; }
+.mission-board, .mission-group { display: grid; gap: 7px; }
+.mission-board { gap: 14px; }
+.mission-group h3 { font-size: 16px; }
+.mission-reset { font-size: 11px; color: var(--soft); }
+.mission-task {
+  display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: 12px; background: #f2f6ea;
+}
+.mission-task h4 { margin: 0; font-size: 13px; }
+.mission-meter, .mission-reward { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mission-meter progress { width: auto; flex: 1; min-width: 30px; height: 10px; accent-color: #467a57; }
+.mission-meter span, .mission-reward span { white-space: nowrap; font-size: 11px; font-weight: 800; }
+.mission-reward span { color: #754d11; }
+.mission-reward button { min-height: 32px; padding: 4px 8px; font-size: 12px; }
+.mission-board-title {
+  padding: 8px 11px; border: 1px solid #e5d3a7;
+  border-radius: 10px; background: #f8edd4; color: #594322; font-size: 15px;
+}

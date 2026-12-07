@@ -22,7 +22,7 @@ const clothes = [
 ];
 const species = [...fish, ...bugs];
 const key = 'komorebi-island-v1';
-const defaults = { coins: 30, caught: {}, owned: ['linen'], outfit: 'linen', appearance: { ...appearancePresets.boy }, accessories: {}, sound: true };
+const defaults = { coins: 30, caught: {}, owned: ['linen'], outfit: 'linen', appearance: { ...appearancePresets.boy }, accessories: {}, sound: true, musicVolume: 24, effectsVolume: 75 };
 const app = document.querySelector('#app');
 let storageOK = true;
 let data = load();
@@ -39,6 +39,9 @@ const count = id => data.caught[id] || 0;
 const found = entries => entries.filter(entry => count(entry[0])).length;
 const level = n => n ? Math.min(4, 1 + Math.floor(n / 5)) : 0;
 
+function volumeOr(value, fallback) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : fallback;
+}
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
@@ -48,7 +51,9 @@ function load() {
         .filter(({ slot, threshold }) => species.some(([id]) =>
           saved.accessories?.[slot] === id && saved.caught[id] >= threshold))
         .map(({ slot }) => [slot, saved.accessories[slot]]));
-      return { ...saved, appearance: normalizeAppearance(saved.appearance), accessories, sound: saved.sound !== false };
+      return { ...saved, appearance: normalizeAppearance(saved.appearance), accessories,
+        sound: saved.sound !== false, musicVolume: volumeOr(saved.musicVolume, defaults.musicVolume),
+        effectsVolume: volumeOr(saved.effectsVolume, defaults.effectsVolume) };
     }
   } catch {
     storageOK = false;
@@ -184,23 +189,22 @@ function catalog() {
         `<span class="${n >= threshold ? 'unlocked' : ''}">${n >= threshold ? '✓' : threshold + '匹'} ${name}</span>`).join('')}</p></article>`;
     }).join('')}</div></section></div>`;
 }
-function accessoryWardrobe() {
-  return `<section class="accessory-wardrobe" aria-labelledby="accessory-heading">
-    <h2 id="accessory-heading">図鑑の記念品</h2>
+function accessoryWardrobe(prefix) {
+  return `<section class="accessory-wardrobe" aria-labelledby="${prefix}accessory-heading">
+    <h2 id="${prefix}accessory-heading">図鑑の記念品</h2>
     <p>同じ種類を5匹で帽子、10匹で胸元、15匹で庭の小物が手に入るよ。</p>
     ${collectionRewards.map(({ slot, threshold, name }) => {
       const items = species.filter(([id]) => count(id) >= threshold);
-      return `<label for="accessory-${slot}">${name}<select id="accessory-${slot}" data-accessory="${slot}">
+      return `<label for="${prefix}accessory-${slot}">${name}<select id="${prefix}accessory-${slot}" data-accessory="${slot}">
         <option value="">なし</option>${items.map(([id, speciesName]) =>
           `<option value="${id}" ${data.accessories[slot] === id ? 'selected' : ''}>${speciesName}</option>`).join('')}
       </select></label>`;
     }).join('')}
   </section>`;
 }
-function wardrobe(isShop) {
+function wardrobe(isShop, embedded = false) {
   const entries = isShop ? clothes : clothes.filter(item => data.owned.includes(item[0]));
-  return `<div class="inner">${heading(labels[isShop ? 'shop' : 'closet'],isShop ? '釣りや虫取りで集めたコインで服を買おう。' : '持っている服を選んで着替えよう。', isShop ? 'map' : 'home')}
-    <section class="panel">${isShop ? '' : `<div class="closet-avatar">${avatar()}</div>${accessoryWardrobe()}`}
+  const contents = `<section class="panel">${isShop ? '' : `<div class="closet-avatar">${avatar()}</div>${accessoryWardrobe(embedded ? "settings-" : "")}`}
     <div class="grid">${entries.map(([id,name,color,price]) => {
       const owned = data.owned.includes(id);
       const wearing = data.outfit === id;
@@ -209,7 +213,10 @@ function wardrobe(isShop) {
       ${isShop ? `<p>${owned ? '購入済み' : `${price} コイン`}</p>
       <button class="secondary" data-buy="${id}" ${owned || !affordable ? 'disabled' : ''}>${owned ? '持っています' : affordable ? '買う' : 'コイン不足'}</button>` :
       `<button class="${wearing ? 'secondary' : 'primary'}" data-wear="${id}" ${wearing ? 'disabled' : ''}>${wearing ? '着用中' : '着替える'}</button>`}</article>`;
-    }).join('')}</div><p id="notice" class="note" role="status" hidden></p></section></div>`;
+    }).join('')}</div><p class="note" data-wardrobe-notice role="status" hidden></p></section>`;
+  if (embedded) return contents;
+  return `<div class="inner">${heading(labels[isShop ? 'shop' : 'closet'],isShop ? '釣りや虫取りで集めたコインで服を買おう。' : '持っている服を選んで着替えよう。', isShop ? 'map' : 'home')}
+    ${contents}</div>`;
 }
 function render() {
   document.body.dataset.screen = page;
@@ -285,6 +292,7 @@ function finish(caught, missed) {
   const [id,name,,reward] = entry;
   const previous = count(id);
   data.caught[id] = previous + 1;
+  recordMissionCatch(data, page, id);
   data.coins += reward;
   save();
   const progress = !previous ? ' 図鑑に登録！' : level(previous) < level(previous + 1) ? ` 図鑑がLv.${level(previous + 1)}に！` : '';
@@ -414,22 +422,35 @@ function bindHold() {
     if ([' ','Enter'].includes(event.key)) setHold(false);
   });
 }
-function showNotice(message) {
-  const notice = element('notice');
+function refreshWardrobe(root) {
+  const scroll = root.scrollTop;
+  if (root === app || page === 'home' || page === 'closet') render();
+  if (root === appearanceBody) {
+    showSettings('closet');
+    const hunter = element('hunter')?.querySelector('.hunter-art');
+    if (hunter) {
+      hunter.outerHTML = avatar('hunter-art');
+      refreshAppearance(element('hunter'));
+    }
+  }
+  root.scrollTop = scroll;
+}
+function showNotice(message, root = app) {
+  const notice = root.querySelector('[data-wardrobe-notice]');
   notice.hidden = false;
   notice.textContent = message;
 }
-app.addEventListener('change', event => {
+document.addEventListener('change', event => {
   const select = event.target;
   const perk = collectionRewards.find(({ slot }) => slot === select.dataset.accessory);
   if (!perk) return;
   if (select.value && count(select.value) >= perk.threshold) data.accessories[perk.slot] = select.value;
   else delete data.accessories[perk.slot];
-  const scroll = app.scrollTop;
+  const root = select.closest('#appearance-body') || app;
+  const inputId = select.id;
   save();
-  render();
-  app.scrollTop = scroll;
-  element(`accessory-${perk.slot}`).focus({ preventScroll: true });
+  refreshWardrobe(root);
+  element(inputId).focus({ preventScroll: true });
 });
 document.addEventListener('click',event => {
   const button = event.target.closest('button');
@@ -452,18 +473,19 @@ document.addEventListener('click',event => {
   if (button.dataset.wear && data.owned.includes(button.dataset.wear)) {
     data.outfit = button.dataset.wear;
     save();
-    render();
-    showNotice('着替えたよ！');
+    const root = button.closest('#appearance-body') || app;
+    refreshWardrobe(root);
+    showNotice('着替えたよ！', root);
   }
   if (button.id === 'sound-toggle') {
     data.sound = !data.sound;
     button.setAttribute('aria-pressed', String(data.sound));
-    if (data.sound) prepareCatchAudio();
+    if (data.sound && data.effectsVolume === 0) data.effectsVolume = defaults.effectsVolume;
+    updateGameAudio(data);
     save();
     return;
   }
   if (button.id !== 'action') return;
-  if (data.sound) prepareCatchAudio();
   if (page === 'fish') {
     if (!round) beginRound();
     else finish(round.phase === 'bite' && performance.now() <= round.deadline,
@@ -475,12 +497,18 @@ document.addEventListener('click',event => {
       '網が届かなかった。虫が網の範囲に入ってから振ろう。');
   }
 });
+document.addEventListener('click', () => {
+  prepareCatchAudio();
+  updateGameAudio(data);
+}, { capture: true });
 document.addEventListener('visibilitychange',() => {
+  updateGameAudio(data);
   if (document.hidden && round) finish(false,'もう一度挑戦しよう。');
 });
 const appearanceEditor = element('appearance-editor');
 const appearanceBody = element('appearance-body');
 const editAppearance = element('edit-appearance');
+let missionRefreshTimer;
 function syncAppearanceOptions() {
   for (const button of appearanceBody.querySelectorAll('[data-feature]')) {
     const selected = data.appearance[button.dataset.feature] === Number(button.dataset.value);
@@ -500,7 +528,18 @@ editAppearance.addEventListener('click', () => {
     cancelAnimationFrame(frame);
   }
 
-  appearanceBody.innerHTML = `<div class="appearance-preview">${avatar('preview-avatar')}</div>
+  showSettings('menu');
+  appearanceEditor.showModal();
+});
+const settingsSections = [
+  ['face', 'おかお', '髪型・目・鼻・口'],
+  ['closet', 'きがえる', '服と図鑑の記念品'],
+  ['missions', 'しれん', 'デイリー・ウィークリー'],
+  ['audio', 'せってい', 'BGMと効果音'],
+  ['mystery', '？？？', '準備中']
+];
+function faceSettings() {
+  return `<div class="appearance-preview">${avatar('preview-avatar')}</div>
     <div class="appearance-fields">
       <fieldset><legend>プリセット</legend>
       <div class="appearance-choices"><button type="button" data-preset="boy">男の子風</button>
@@ -510,22 +549,88 @@ editAppearance.addEventListener('click', () => {
         ${choices.map((name, index) => `<button type="button" data-feature="${id}" data-value="${index}">${name}</button>`).join('')}
         </div></fieldset>`).join('')}
     </div>`;
-  syncAppearanceOptions();
-  appearanceEditor.showModal();
+}
+function showSettings(section) {
+  clearTimeout(missionRefreshTimer);
+  appearanceBody.dataset.section = section;
+  element('appearance-title').textContent = settingsSections.find(([id]) => id === section)?.[1] || '設定';
+  element('settings-back').hidden = section === 'menu';
+  if (section === 'menu') {
+    appearanceBody.innerHTML = `<div class="settings-menu">${settingsSections.map(([id, label, detail]) =>
+      `<button type="button" class="settings-link" data-settings="${id}"><strong>${label}</strong><span>${detail}</span><span aria-hidden="true">›</span></button>`
+    ).join('')}</div>`;
+  }
+  if (section === 'face') appearanceBody.innerHTML = faceSettings();
+  if (section === 'closet') appearanceBody.innerHTML = wardrobe(false, true);
+  if (section === 'missions') {
+    appearanceBody.innerHTML = missionBoard(data);
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    missionRefreshTimer = setTimeout(() => showSettings('missions'), tomorrow - now + 50);
+  }
+  if (section === 'mystery') appearanceBody.innerHTML = '<p class="settings-placeholder">準備中</p>';
+  if (section === 'audio') {
+    appearanceBody.innerHTML = `<div class="audio-settings">${[
+      ['musicVolume', 'BGM', data.musicVolume], ['effectsVolume', '効果音', data.sound ? data.effectsVolume : 0]
+    ].map(([id, label, value]) => `
+      <div class="volume-control"><label for="${id}">${label}</label><output for="${id}">${value}%</output>
+      <input type="range" id="${id}" data-volume="${id}" min="0" max="100" value="${value}"></div>`).join('')}
+      <button type="button" id="preview-sound" class="secondary">効果音を試す</button>
+    </div>`;
+  }
+  if (section === 'face') syncAppearanceOptions();
+  if (section === 'closet') refreshAppearance(appearanceBody);
   appearanceBody.scrollTop = 0;
+}
+function navigateSettings(section) {
+  showSettings(section);
+  element('appearance-title').focus({ preventScroll: true });
+}
+element('settings-back').addEventListener('click', () => navigateSettings('menu'));
+appearanceBody.addEventListener('input', event => {
+  const slider = event.target;
+  const channel = slider.dataset.volume;
+  if (!channel) return;
+  data[channel] = slider.valueAsNumber;
+  if (channel === 'effectsVolume') {
+    data.sound = data.effectsVolume > 0;
+    element('sound-toggle')?.setAttribute('aria-pressed', String(data.sound));
+  }
+  slider.parentElement.querySelector('output').value = `${slider.value}%`;
+  prepareCatchAudio();
+  updateGameAudio(data);
+  save();
 });
 appearanceBody.addEventListener('click', event => {
   const choice = event.target.closest('button');
   if (!choice) return;
-  if (choice.dataset.preset) {
-    data.appearance = { ...appearancePresets[choice.dataset.preset] };
-  } else {
-    data.appearance[choice.dataset.feature] = Number(choice.dataset.value);
+  if (choice.dataset.settings) {
+    navigateSettings(choice.dataset.settings);
+    return;
   }
+  if (choice.id === 'preview-sound') {
+    if (data.sound) playCatchSound('bug');
+    return;
+  }
+  if (choice.dataset.mission) {
+    const reward = claimMission(data, choice.dataset.missionGroup, choice.dataset.mission);
+    const scroll = appearanceBody.scrollTop;
+    if (reward) save();
+    showSettings('missions');
+    appearanceBody.scrollTop = scroll;
+    const notice = element('mission-notice');
+    notice.hidden = false;
+    notice.textContent = reward ? `${reward} コインを受け取ったよ！` : 'しれんの内容が更新されたよ。';
+    return;
+  }
+  if (choice.dataset.preset) data.appearance = { ...appearancePresets[choice.dataset.preset] };
+  else if (choice.dataset.feature) data.appearance[choice.dataset.feature] = Number(choice.dataset.value);
+  else return;
   save();
   syncAppearanceOptions();
 });
 appearanceEditor.addEventListener('close', () => {
+  clearTimeout(missionRefreshTimer);
   if (round && pausedRound && page === 'fish') setFishTimer(round.callback, pausedRound.remaining);
   if (round && pausedRound && page === 'bug') {
     round.time = performance.now();

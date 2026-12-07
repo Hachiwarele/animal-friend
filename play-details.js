@@ -57,16 +57,70 @@ const bugBehaviors = {
 };
 
 let catchAudio;
+let musicGain;
+let effectsGain;
+let musicTimer;
+let musicStep = 0;
+let nextNoteAt = 0;
+const islandMelody = [72, 76, 79, 76, 74, 77, 81, 77, 76, 79, 83, 79, 74, 77, 79, 71];
+const islandBass = [48, 53, 52, 55];
 
 function prepareCatchAudio() {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return;
   try {
-    catchAudio ??= new Audio();
-    if (catchAudio.state === 'suspended') catchAudio.resume().catch(() => {});
+    if (!catchAudio) {
+      catchAudio = new Audio();
+      musicGain = catchAudio.createGain();
+      effectsGain = catchAudio.createGain();
+      musicGain.gain.value = 0;
+      musicGain.connect(catchAudio.destination);
+      effectsGain.connect(catchAudio.destination);
+    }
+    if (catchAudio.state === 'suspended' || catchAudio.state === 'interrupted') catchAudio.resume().catch(() => {});
   } catch {
     // Audio availability does not affect the game.
   }
+}
+
+function updateGameAudio(state) {
+  if (!musicGain || !effectsGain) return;
+  const now = catchAudio.currentTime;
+  const playMusic = state.musicVolume > 0 && !document.hidden;
+  musicGain.gain.setTargetAtTime(playMusic ? state.musicVolume / 100 : 0, now, .04);
+  effectsGain.gain.setTargetAtTime(state.sound ? state.effectsVolume / 100 : 0, now, .015);
+  if (playMusic && !musicTimer) {
+    nextNoteAt = now + .04;
+    musicTimer = setInterval(scheduleIslandMusic, 100);
+    scheduleIslandMusic();
+  } else if (!playMusic && musicTimer) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+  }
+}
+
+function scheduleIslandMusic() {
+  if (catchAudio.state !== 'running') return;
+  nextNoteAt = Math.max(nextNoteAt, catchAudio.currentTime + .02);
+  while (nextNoteAt < catchAudio.currentTime + .25) {
+    playIslandNote(islandMelody[musicStep], nextNoteAt, .09, .55);
+    if (musicStep % 4 === 0) playIslandNote(islandBass[musicStep / 4], nextNoteAt, .06, 1.1);
+    musicStep = (musicStep + 1) % islandMelody.length;
+    nextNoteAt += .46;
+  }
+}
+
+function playIslandNote(midi, start, strength, duration) {
+  const tone = catchAudio.createOscillator();
+  const envelope = catchAudio.createGain();
+  tone.type = 'sine';
+  tone.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+  envelope.gain.setValueAtTime(.001, start);
+  envelope.gain.linearRampToValueAtTime(strength, start + .035);
+  envelope.gain.exponentialRampToValueAtTime(.001, start + duration);
+  tone.connect(envelope).connect(musicGain);
+  tone.start(start);
+  tone.stop(start + duration);
 }
 
 function playCatchSound(kind) {
@@ -83,7 +137,7 @@ function playCatchSound(kind) {
     volume.gain.setValueAtTime(.001, start);
     volume.gain.linearRampToValueAtTime(.14, start + .014);
     volume.gain.exponentialRampToValueAtTime(.001, start + .14);
-    tone.connect(volume).connect(catchAudio.destination);
+    tone.connect(volume).connect(effectsGain);
     tone.start(start);
     tone.stop(start + .15);
   }
