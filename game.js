@@ -96,8 +96,11 @@ function pick(entries) {
   let draw = Math.random() * entries.reduce((sum, entry) => sum + entry[5], 0);
   return entries.find(entry => (draw -= entry[5]) < 0) || entries.at(-1);
 }
+function artworkUrl(id) {
+  return `./art/${id}.webp?v=art-review-1`;
+}
 function avatar(className = 'avatar', outfitId = data.outfit, label = '主人公のコーディネート', pantsId = data.pants) {
-  return `<span class="avatar-stack ${className}"><img src="./art/wear-${outfitId}.webp" alt="${label}">
+  return `<span class="avatar-stack ${className}"><img src="${artworkUrl(`wear-${outfitId}`)}" alt="${label}">
     ${pantsId === defaultPants ? '' : specimen(pantsId, 'avatar-pants')}
     <canvas width="490" height="386" aria-hidden="true"></canvas>
     ${['hat', 'pin'].map(slot => data.accessories[slot] ? specimen(data.accessories[slot], `avatar-accessory accessory-${slot}`) : '').join('')}
@@ -109,7 +112,7 @@ function refreshAppearance(root = document) {
   }
 }
 function specimen(id, className) {
-  return `<img class="${className}" src="./art/${id}.webp" alt="" draggable="false">`;
+  return `<img class="${className}" src="${artworkUrl(id)}" alt="" draggable="false">`;
 }
 function sceneryEffects(type) {
   return `<div class="scenery-effects ${type}" aria-hidden="true">
@@ -361,7 +364,7 @@ function finish(caught, missed) {
 function prepareCatch(kind) {
   const entry = pick(kind === 'fish' ? fish : bugs);
   const art = new Image();
-  art.src = `./art/${entry[0]}.webp`;
+  art.src = artworkUrl(entry[0]);
   art.alt = '';
   art.draggable = false;
   return { entry, art, ready: art.decode().catch(() => {}) };
@@ -413,7 +416,7 @@ function fishSignal() {
 function hunt({ entry, art }) {
   const behavior = bugBehaviors[entry[0]] || expandedBugBehaviors[entry[0]];
   round = { entry, art, behavior, x:14, pose:behavior.motion(0), clock:0, alarm:0, time:performance.now(), near:false };
-  element('target').src = `./art/${entry[0]}.webp`;
+  element('target').src = art.src;
   element('target').hidden = false;
   element('bug-lane').dataset.species = behavior.flower ? 'white' : entry[0];
   positionBugActors();
