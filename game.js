@@ -1,4 +1,4 @@
-const fish = [
+const originalFish = [
   ['aji','アジ','🐟',28,1050,30,'群れで泳ぐことが多い。','体の横に硬いウロコが並んでいる。','夕方の港でも群れが見られる。'],
   ['iwashi','イワシ','🐟',35,870,24,'銀色の体が光を反射する。','大きな群れで身を守る。','小さなプランクトンを食べる。'],
   ['kisu','シロギス','🐠',46,735,18,'砂地の浅い海にすむ。','砂の中の小さな生き物を探す。','細長い体で海底の近くを泳ぐ。'],
@@ -6,7 +6,7 @@ const fish = [
   ['kawahagi','カワハギ','🐠',85,470,10,'体は左右に平たい。','口が小さく、器用にエサをついばむ。','背中の長いとげを立てられる。'],
   ['tai','マダイ','🐟',125,350,5,'赤みを帯びた体の魚。','硬いものをかみ砕ける歯がある。','成長すると沖の岩礁でも暮らす。']
 ];
-const bugs = [
+const originalBugs = [
   ['lady','ナナホシテントウ','🐞',28,5,30,'赤い背中に七つの黒い点。','アブラムシを食べる。','気温が低い季節には集まって越冬することがある。'],
   ['white','モンシロチョウ','🦋',35,7,24,'白い羽に黒い模様がある。','幼虫はキャベツなどの葉を食べる。','成虫は花の蜜を吸う。'],
   ['cricket','エンマコオロギ','🦗',46,9,18,'草むらや石の下に隠れる。','オスが前ばねをこすって鳴く。','秋に鳴き声を聞ける。'],
@@ -14,20 +14,36 @@ const bugs = [
   ['dragon','シオカラトンボ','🪽',85,13,10,'池の近くで見かける。','幼虫のヤゴは水の中で暮らす。','成熟したオスは体が粉をふいたように見える。'],
   ['beetle','ノコギリクワガタ','🪲',125,15,5,'オスには大きなあごがある。','木の樹液に集まる。','幼虫は朽ち木などの中で育つ。']
 ];
-const clothes = [
+const originalClothes = [
   ['linen','生成りのシャツ','#e7cf88',0],['sea','海色ボーダー','#529cb5',60,'#f4f2df'],
   ['leaf','若葉のパーカー','#72a868',95],['peach','桃色カーディガン','#df849c',125],
   ['rain','雨の日コート','#e1a950',150],['grape','ぶどう色ニット','#a38ac3',180],
   ['night','星空セーター','#4a628e',220,'#e8ca76'],['berry','木いちごの服','#ba5660',260,'#f2b7ad']
 ];
+function withRarityWeight(entry) {
+  const [id, name, icon, reward, challenge,, ...facts] = entry;
+  return [id, name, icon, reward, challenge, rarityLevels[rarityById[id]].weight, ...facts];
+}
+const fish = [...originalFish.map(withRarityWeight), ...expandEntries(expandedFish, true)];
+const bugs = [...originalBugs.map(withRarityWeight), ...expandEntries(expandedInsects, false)];
 const species = [...fish, ...bugs];
+const clothes = [
+  ...originalClothes.map(([id, name, color, price]) => ({ id, name, color, price, slot: 'top' })),
+  { id: defaultPants, name: 'いつものデニム', color: '#41618f', price: 0, slot: 'pants' },
+  ...newClothing
+];
+const clothesById = new Map(clothes.map(item => [item.id, item]));
+const expandedBugBehaviors = Object.fromEntries(expandedInsects.map(item => [item.id, insectBehavior(item)]));
 const key = 'komorebi-island-v1';
-const defaults = { coins: 30, caught: {}, owned: ['linen'], outfit: 'linen', appearance: { ...appearancePresets.boy }, accessories: {}, sound: true, musicVolume: 24, effectsVolume: 75 };
+const defaults = { coins: 30, caught: {}, owned: ['linen', defaultPants], outfit: 'linen', pants: defaultPants, appearance: { ...appearancePresets.boy }, accessories: {}, sound: true, musicVolume: 24, effectsVolume: 75 };
 const app = document.querySelector('#app');
 let storageOK = true;
 let data = load();
 let page = 'home';
 let bookTab = 'fish';
+let bookPage = 0;
+const wardrobeView = { shop: { slot: 'top', page: 0 }, closet: { slot: 'top', page: 0 } };
+const itemsPerPage = 12;
 let timer;
 let pausedRound;
 let frame;
@@ -51,7 +67,10 @@ function load() {
         .filter(({ slot, threshold }) => species.some(([id]) =>
           saved.accessories?.[slot] === id && saved.caught[id] >= threshold))
         .map(({ slot }) => [slot, saved.accessories[slot]]));
-      return { ...saved, appearance: normalizeAppearance(saved.appearance), accessories,
+      const owned = [...new Set(['linen', defaultPants, ...saved.owned.filter(id => clothesById.has(id))])];
+      const outfit = owned.includes(saved.outfit) && clothesById.get(saved.outfit)?.slot === 'top' ? saved.outfit : 'linen';
+      const pants = owned.includes(saved.pants) && clothesById.get(saved.pants)?.slot === 'pants' ? saved.pants : defaultPants;
+      return { ...saved, owned, outfit, pants, appearance: normalizeAppearance(saved.appearance), accessories,
         sound: saved.sound !== false, musicVolume: volumeOr(saved.musicVolume, defaults.musicVolume),
         effectsVolume: volumeOr(saved.effectsVolume, defaults.effectsVolume) };
     }
@@ -74,12 +93,12 @@ function save() {
   syncHeader();
 }
 function pick(entries) {
-  let draw = Math.random() * 100;
+  let draw = Math.random() * entries.reduce((sum, entry) => sum + entry[5], 0);
   return entries.find(entry => (draw -= entry[5]) < 0) || entries.at(-1);
 }
-function avatar(className = 'avatar', outfitId = data.outfit, label = '主人公のコーディネート') {
-  const outfit = clothes.find(item => item[0] === outfitId) || clothes[0];
-  return `<span class="avatar-stack ${className}"><img src="./art/wear-${outfit[0]}.webp" alt="${label}">
+function avatar(className = 'avatar', outfitId = data.outfit, label = '主人公のコーディネート', pantsId = data.pants) {
+  return `<span class="avatar-stack ${className}"><img src="./art/wear-${outfitId}.webp" alt="${label}">
+    ${pantsId === defaultPants ? '' : specimen(pantsId, 'avatar-pants')}
     <canvas width="490" height="386" aria-hidden="true"></canvas>
     ${['hat', 'pin'].map(slot => data.accessories[slot] ? specimen(data.accessories[slot], `avatar-accessory accessory-${slot}`) : '').join('')}
     </span>`;
@@ -161,28 +180,42 @@ function game(kind) {
     <div class="controls">${isFish ? '' : '<button id="approach" class="secondary hold" aria-pressed="false" hidden>近づく（長押し）</button>'}
     <button id="action" class="primary">${isFish ? '竿を投げる' : '虫を探す'}</button></div></div></section>
     <dialog class="catch-card ${kind}" id="catch-card" aria-labelledby="catch-name">
-      <div id="catch-art" class="catch-art">${(isFish ? fish : bugs).map(([id]) =>
-        `<img id="catch-${id}" src="./art/${id}.webp" alt="" draggable="false" hidden>`
-      ).join('')}${isFish ? catchSplash : '<span class="swing-net" aria-hidden="true"></span>'}</div>
+      <div id="catch-art" class="catch-art">${isFish ? catchSplash : '<span class="swing-net" aria-hidden="true"></span>'}</div>
       <h2 id="catch-name"></h2>
+      <p id="catch-rarity" class="rarity"></p>
       <p class="catch-coins" id="catch-coins"></p>
       <p class="catch-progress" id="catch-progress" hidden></p>
       <p class="catch-unlock" id="catch-unlock" hidden></p>
       <form method="dialog"><button class="primary" autofocus>つづける</button></form>
     </dialog></div>`;
 }
+function rarityTag(id) {
+  const rank = rarityById[id];
+  return `<span class="rarity" data-rank="${rank}">${rarityLevels[rank].name}</span>`;
+}
+function pagination(count, current, attribute) {
+  const pages = Math.ceil(count / itemsPerPage);
+  if (pages < 2) return '';
+  return `<div class="page-controls" aria-label="ページ切り替え">
+    <button type="button" class="secondary" ${attribute}="${current - 1}" ${current === 0 ? 'disabled' : ''}>‹ 前へ</button>
+    <span aria-live="polite" tabindex="-1">${current + 1} / ${pages} ページ</span>
+    <button type="button" class="secondary" ${attribute}="${current + 1}" ${current + 1 === pages ? 'disabled' : ''}>次へ ›</button></div>`;
+}
 function catalog() {
   const entries = bookTab === 'fish' ? fish : bugs;
-  return `<div class="inner">${heading(labels.book, `${found(fish) + found(bugs)} / 12 種類を発見。累計5・10・15匹で豆知識と記念の小物を解放。`)}
-    <section class="panel">${found(fish) + found(bugs) === 12 ? '<p class="complete">🎉 全12種類の図鑑をコンプリート！</p>' : ''}
-    <div class="tabs"><button class="secondary" data-tab="fish" aria-pressed="${bookTab === 'fish'}">🐟 魚 ${found(fish)}/6</button>
-    <button class="secondary" data-tab="bug" aria-pressed="${bookTab === 'bug'}">🦋 虫 ${found(bugs)}/6</button></div>
-    <div class="grid">${entries.map(([id,name,,,,,...facts]) => {
+  const discovered = found(fish) + found(bugs);
+  const visible = entries.slice(bookPage * itemsPerPage, (bookPage + 1) * itemsPerPage);
+  return `<div class="inner">${heading(labels.book, `${discovered} / ${species.length} 種類を発見。累計5・10・15匹で豆知識と記念の小物を解放。`)}
+    <section class="panel">${discovered === species.length ? `<p class="complete">🎉 全${species.length}種類の図鑑をコンプリート！</p>` : ''}
+    <div class="tabs"><button class="secondary" data-tab="fish" aria-pressed="${bookTab === 'fish'}">🐟 魚 ${found(fish)}/${fish.length}</button>
+    <button class="secondary" data-tab="bug" aria-pressed="${bookTab === 'bug'}">🦋 虫 ${found(bugs)}/${bugs.length}</button></div>
+    ${pagination(entries.length,bookPage,'data-book-page')}
+    <div class="grid">${visible.map(([id,name,,,,,...facts]) => {
       const n = count(id);
       if (!n) return '<article class="item"><span class="tile" aria-hidden="true">？</span><h3>未発見</h3></article>';
       const rank = level(n);
       const next = rank * 5;
-      return `<article class="item">${specimen(id,"book-art")}<h3>${name}</h3><p>Lv.${rank} · ${n}匹</p>
+      return `<article class="item">${specimen(id,"book-art")}<h3>${name}</h3>${rarityTag(id)}<p>Lv.${rank} · ${n}匹</p>
       <p class="muted">${rank === 4 ? '最高レベル' : `次のレベルまで ${next - n}匹`}</p>
       ${facts.slice(0,rank - 1).map(fact => `<p>${fact}</p>`).join('')}
       <p class="collection-note">${collectionRewards.map(({ threshold, name }) =>
@@ -203,19 +236,29 @@ function accessoryWardrobe(prefix) {
   </section>`;
 }
 function wardrobe(isShop, embedded = false) {
-  const entries = isShop ? clothes : clothes.filter(item => data.owned.includes(item[0]));
+  const { slot, page: current } = wardrobeView[isShop ? 'shop' : 'closet'];
+  const entries = clothes.filter(item => item.slot === slot && (isShop || data.owned.includes(item.id)));
+  const visible = entries.slice(current * itemsPerPage, (current + 1) * itemsPerPage);
   const contents = `<section class="panel">${isShop ? '' : `<div class="closet-avatar">${avatar()}</div>${accessoryWardrobe(embedded ? "settings-" : "")}`}
-    <div class="grid">${entries.map(([id,name,color,price]) => {
+    <div class="tabs wardrobe-tabs" aria-label="服の種類">
+      <button type="button" class="secondary" data-clothes-slot="top" aria-pressed="${slot === 'top'}">トップス</button>
+      <button type="button" class="secondary" data-clothes-slot="pants" aria-pressed="${slot === 'pants'}">パンツ</button>
+    </div>
+    <p class="wardrobe-count">${entries.length} 点</p>
+    ${pagination(entries.length,current,'data-clothes-page')}
+    <p class="note" data-wardrobe-notice role="status" hidden></p>
+    <div class="grid">${visible.map(({ id,name,color,price }) => {
       const owned = data.owned.includes(id);
-      const wearing = data.outfit === id;
+      const wearing = (slot === 'top' ? data.outfit : data.pants) === id;
       const affordable = data.coins >= price;
-      return `<article class="item"><div class="outfit-preview" style="background:${color}35">${avatar('outfit-avatar', id, '')}</div><h3>${name}</h3>
+      const preview = slot === 'top' ? avatar('outfit-avatar', id, '') : avatar('outfit-avatar', data.outfit, '', id);
+      return `<article class="item"><div class="outfit-preview" style="background:${color}35">${preview}</div><h3>${name}</h3>
       ${isShop ? `<p>${owned ? '購入済み' : `${price} コイン`}</p>
       <button class="secondary" data-buy="${id}" ${owned || !affordable ? 'disabled' : ''}>${owned ? '持っています' : affordable ? '買う' : 'コイン不足'}</button>` :
       `<button class="${wearing ? 'secondary' : 'primary'}" data-wear="${id}" ${wearing ? 'disabled' : ''}>${wearing ? '着用中' : '着替える'}</button>`}</article>`;
-    }).join('')}</div><p class="note" data-wardrobe-notice role="status" hidden></p></section>`;
+    }).join('')}</div></section>`;
   if (embedded) return contents;
-  return `<div class="inner">${heading(labels[isShop ? 'shop' : 'closet'],isShop ? '釣りや虫取りで集めたコインで服を買おう。' : '持っている服を選んで着替えよう。', isShop ? 'map' : 'home')}
+  return `<div class="inner">${heading(labels[isShop ? 'shop' : 'closet'],isShop ? 'トップスとパンツを組み合わせよう。' : '持っている服を選んで着替えよう。', isShop ? 'map' : 'home')}
     ${contents}</div>`;
 }
 function render() {
@@ -243,9 +286,7 @@ function render() {
       if (page === 'bug') element('bug-lane').hidden = true;
       element('action').focus();
     });
-    for (const image of element('catch-art').querySelectorAll('img')) {
-      image.ready = image.decode().catch(() => {});
-    }
+    element('action').preparedCatch = prepareCatch(page);
   }
 }
 function resetRound() {
@@ -271,8 +312,9 @@ function signal(message) {
   badge.textContent = message;
 }
 function finish(caught, missed) {
-  const entry = round.entry;
+  const { entry, art } = round;
   resetRound();
+  element('action').preparedCatch = prepareCatch(page);
   signal('');
   if (page === 'fish') {
     element('bobber').hidden = true;
@@ -297,10 +339,13 @@ function finish(caught, missed) {
   save();
   const progress = !previous ? ' 図鑑に登録！' : level(previous) < level(previous + 1) ? ` 図鑑がLv.${level(previous + 1)}に！` : '';
   feedback(`${name}を捕まえた！ ＋${reward} コイン。${progress}`);
-  for (const image of element('catch-art').querySelectorAll('img')) {
-    image.hidden = image.id !== `catch-${id}`;
-  }
+  const display = element('catch-art');
+  display.querySelector('img')?.remove();
+  display.prepend(art);
   element('catch-name').textContent = name;
+  const rarity = rarityById[id];
+  element('catch-rarity').dataset.rank = rarity;
+  element('catch-rarity').textContent = rarityLevels[rarity].name;
   element('catch-coins').textContent = `✦ ＋${reward} コイン`;
   const badge = element('catch-progress');
   badge.hidden = !progress;
@@ -313,22 +358,30 @@ function finish(caught, missed) {
   element('catch-card').showModal();
   if (data.sound) playCatchSound(page);
 }
+function prepareCatch(kind) {
+  const entry = pick(kind === 'fish' ? fish : bugs);
+  const art = new Image();
+  art.src = `./art/${entry[0]}.webp`;
+  art.alt = '';
+  art.draggable = false;
+  return { entry, art, ready: art.decode().catch(() => {}) };
+}
 async function beginRound() {
   const action = element('action');
   const kind = page;
-  const entry = pick(kind === 'fish' ? fish : bugs);
+  const prepared = action.preparedCatch || prepareCatch(kind);
   action.disabled = true;
-  await element(`catch-${entry[0]}`).ready;
+  await prepared.ready;
   if (appearanceEditor.open) {
     await new Promise(resolve => appearanceEditor.addEventListener('close', resolve, { once: true }));
   }
   if (action !== element('action')) return;
   action.disabled = false;
-  if (kind === 'fish') cast(entry);
-  else hunt(entry);
+  if (kind === 'fish') cast(prepared);
+  else hunt(prepared);
 }
-function cast(entry) {
-  round = { entry, phase:'wait', nibbles:Math.floor(Math.random() * 3) };
+function cast({ entry, art }) {
+  round = { entry, art, phase:'wait', nibbles:Math.floor(Math.random() * 3) };
   element('bobber').hidden = false;
   element('fish-shadow').hidden = false;
   element('bobber').className = 'bobber';
@@ -357,12 +410,12 @@ function fishSignal() {
   signal('今だ！');
   setFishTimer(() => finish(false,'魚が逃げた。次はウキが沈んだらすぐに！'),round.entry[4]);
 }
-function hunt(entry) {
-  const behavior = bugBehaviors[entry[0]];
-  round = { entry, behavior, x:14, pose:behavior.motion(0), clock:0, alarm:0, time:performance.now(), near:false };
+function hunt({ entry, art }) {
+  const behavior = bugBehaviors[entry[0]] || expandedBugBehaviors[entry[0]];
+  round = { entry, art, behavior, x:14, pose:behavior.motion(0), clock:0, alarm:0, time:performance.now(), near:false };
   element('target').src = `./art/${entry[0]}.webp`;
   element('target').hidden = false;
-  element('bug-lane').dataset.species = entry[0];
+  element('bug-lane').dataset.species = behavior.flower ? 'white' : entry[0];
   positionBugActors();
   element('bug-lane').hidden = false;
   element('approach').hidden = false;
@@ -458,20 +511,39 @@ document.addEventListener('click',event => {
   if (button.dataset.go) go(button.dataset.go);
   if (button.dataset.tab) {
     bookTab = button.dataset.tab;
+    bookPage = 0;
     render();
     app.querySelector('[aria-pressed="true"]').focus();
   }
+  if (button.dataset.bookPage !== undefined) {
+    bookPage = Number(button.dataset.bookPage);
+    render();
+    app.scrollTop = 0;
+    app.querySelector('.page-controls span')?.focus({ preventScroll: true });
+  }
+  if (button.dataset.clothesSlot || button.dataset.clothesPage !== undefined) {
+    const root = button.closest('#appearance-body') || app;
+    const view = wardrobeView[root === app && page === 'shop' ? 'shop' : 'closet'];
+    if (button.dataset.clothesSlot) view.slot = button.dataset.clothesSlot;
+    view.page = Number(button.dataset.clothesPage || 0);
+    refreshWardrobe(root);
+    const controls = root.querySelector('.wardrobe-tabs');
+    controls.scrollIntoView({ block: 'nearest' });
+    const focus = button.dataset.clothesSlot ? controls.querySelector('[aria-pressed="true"]') : root.querySelector('.page-controls span');
+    focus?.focus({ preventScroll: true });
+  }
   if (button.dataset.buy) {
-    const [id,name,,price] = clothes.find(item => item[0] === button.dataset.buy);
+    const { id, name, price } = clothesById.get(button.dataset.buy);
     if (data.owned.includes(id) || data.coins < price) return;
     data.coins -= price;
     data.owned.push(id);
     save();
-    render();
+    refreshWardrobe(app);
     showNotice(`${name}を買った！ ホームの「着替える」から選べるよ。`);
   }
   if (button.dataset.wear && data.owned.includes(button.dataset.wear)) {
-    data.outfit = button.dataset.wear;
+    const item = clothesById.get(button.dataset.wear);
+    data[item.slot === 'top' ? 'outfit' : 'pants'] = item.id;
     save();
     const root = button.closest('#appearance-body') || app;
     refreshWardrobe(root);

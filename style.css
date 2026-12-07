@@ -200,7 +200,7 @@ small { font-size: .75em; }
     width: min(560px, calc(100% - 28px)); display: grid; grid-template-columns: 1.1fr 1fr;
     column-gap: 16px; align-items: center;
   }
-  .catch-art { grid-area: 1 / 1 / 5 / 2; height: clamp(120px, 55dvh, 200px); margin: 0; }
+  .catch-art { grid-area: 1 / 1 / 7 / 2; height: clamp(120px, 55dvh, 200px); margin: 0; }
   .catch-card h2, .catch-card p, .catch-card form { grid-column: 2; }
 }
 
@@ -444,7 +444,6 @@ body[data-screen="book"] #app {
 @keyframes net-swing { from { rotate: -56deg; } to { rotate: 68deg; } }
 @keyframes hunter-swing { 0%, 100% { rotate: 0deg; } 52% { rotate: 10deg; } }
 @media (max-height: 445px) and (orientation: landscape) { .catch-splash { left: 40%; } }
-@media (max-height: 400px) and (orientation: landscape) { .catch-art { grid-row-end: 6; } }
 @media (prefers-reduced-motion: reduce) {
   .catch-splash, .catch-art::after { display: none !important; }
   .just-caught .swing-net, .just-caught .hunter-art, .catch-card[open] .swing-net { animation: none; }
@@ -548,3 +547,23 @@ body[data-screen="book"] #app {
   padding: 8px 11px; border: 1px solid #e5d3a7;
   border-radius: 10px; background: #f8edd4; color: #594322; font-size: 15px;
 }
+
+.avatar-stack > .avatar-pants {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none;
+}
+.rarity {
+  display: inline-block; width: fit-content; margin: 4px auto 0; padding: 2px 8px;
+  border-radius: 20px; color: #385a40; background: #e7eddf;
+  font-size: 11px; font-weight: 850;
+}
+.rarity[data-rank="1"] { color: #1d536f; background: #deedf8; }
+.rarity[data-rank="2"] { color: #674084; background: #efdef8; }
+.rarity[data-rank="3"] { color: #724616; background: #ffebbc; }
+.wardrobe-tabs { margin: 0 0 5px; }
+.wardrobe-count { margin-bottom: 9px; color: var(--soft); font-size: 12px; }
+.page-controls {
+  display: flex; align-items: center; justify-content: space-between; gap: 5px;
+  margin-bottom: 12px; color: var(--soft); font-size: 12px; font-weight: 750;
+}
+.page-controls button { min-height: 37px; padding: 5px 9px; }
