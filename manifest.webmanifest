@@ -8,7 +8,7 @@
   "theme_color": "#fffefa",
   "background_color": "#eef4e9",
   "icons": [
-    { "src": "./icon.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "./icon-large.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "./icon.png?v=island-map", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-large.png?v=island-map", "sizes": "512x512", "type": "image/png" }
   ]
 }
